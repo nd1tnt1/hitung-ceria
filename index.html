@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="id" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hitung Ceria 1–100 | Permainan Suara Anak 4 Bahasa</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Floating playful background decorations -->
+  <div class="bg-decor" aria-hidden="true">
+    <div class="cloud cloud-1"></div>
+    <div class="cloud cloud-2"></div>
+    <div class="cloud cloud-3"></div>
+    <span class="float-star s1">✦</span>
+    <span class="float-star s2">★</span>
+    <span class="float-star s3">✦</span>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">123</div>
+        <div class="brand-text">
+          <h1 id="app-title">Hitung Ceria 1–100</h1>
+          <p id="app-subtitle">Ayo belajar mengucapkan angka!</p>
+        </div>
+      </div>
+
+      <!-- 4 Language Selector Pills -->
+      <nav class="lang-switcher" aria-label="Pilih Bahasa">
+        <button class="lang-btn active" data-lang="id" type="button">
+          <span class="lang-flag-svg" aria-hidden="true">
+            <svg viewBox="0 0 24 16"><rect width="24" height="8" fill="#E70011"/><rect y="8" width="24" height="8" fill="#FFFFFF"/></svg>
+          </span>
+          <span class="lang-label">Indonesia</span>
+        </button>
+        <button class="lang-btn" data-lang="en" type="button">
+          <span class="lang-flag-svg" aria-hidden="true">
+            <svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#012169"/><path d="M0 0 L24 16 M24 0 L0 16" stroke="#FFF" stroke-width="3"/><path d="M0 0 L24 16 M24 0 L0 16" stroke="#C8102E" stroke-width="1.5"/><path d="M12 0 V16 M0 8 H24" stroke="#FFF" stroke-width="5"/><path d="M12 0 V16 M0 8 H24" stroke="#C8102E" stroke-width="3"/></svg>
+          </span>
+          <span class="lang-label">English</span>
+        </button>
+        <button class="lang-btn" data-lang="ar" type="button">
+          <span class="lang-flag-svg" aria-hidden="true">
+            <svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#006C35"/><path d="M5 7 H19 M7 11 H17" stroke="#FFF" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </span>
+          <span class="lang-label">العربية</span>
+        </button>
+        <button class="lang-btn" data-lang="jv" type="button">
+          <span class="lang-flag-svg" aria-hidden="true">
+            <svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#7C3F19"/><circle cx="12" cy="8" r="5" fill="#F5B700"/><circle cx="12" cy="8" r="2.2" fill="#7C3F19"/></svg>
+          </span>
+          <span class="lang-label">Banyumasan</span>
+        </button>
+      </nav>
+
+      <!-- Stats & Settings -->
+      <div class="header-actions">
+        <div class="stat-pill stat-stars" title="Bintang">
+          <span>⭐</span>
+          <strong id="stat-stars">0</strong>
+        </div>
+        <div class="stat-pill stat-streak" title="Beruntun">
+          <span>🔥</span>
+          <strong id="stat-streak">0</strong>
+        </div>
+        <div class="stat-pill stat-mastered" title="Angka Dikuasai">
+          <span>🏆</span>
+          <strong id="stat-mastered">0/100</strong>
+        </div>
+        <button id="btn-settings" class="icon-btn" type="button" aria-label="Pengaturan" title="Pengaturan">
+          ⚙️
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode & Range Toolbar -->
+    <section class="toolbar">
+      <div class="mode-tabs" role="tablist">
+        <button class="mode-tab active" data-mode="sequential" role="tab" aria-selected="true" type="button">
+          <span>🔢</span> <span id="tab-sequential">Berhitung Urut</span>
+        </button>
+        <button class="mode-tab" data-mode="random" role="tab" aria-selected="false" type="button">
+          <span>🎲</span> <span id="tab-random">Tebak Acak</span>
+        </button>
+        <button class="mode-tab" data-mode="board" role="tab" aria-selected="false" type="button">
+          <span>🧩</span> <span id="tab-board">Papan 100</span>
+        </button>
+      </div>
+
+      <div id="range-bar" class="range-bar">
+        <span id="range-label" class="range-label">Rentang:</span>
+        <button class="range-pill active" data-min="1" data-max="10" type="button">1–10</button>
+        <button class="range-pill" data-min="1" data-max="20" type="button">1–20</button>
+        <button class="range-pill" data-min="1" data-max="50" type="button">1–50</button>
+        <button class="range-pill" data-min="1" data-max="100" type="button">1–100</button>
+      </div>
+    </section>
+
+    <!-- MAIN PLAY STAGE (Sequential & Random modes) -->
+    <main id="play-stage" class="play-stage">
+      <!-- Progress Strip -->
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span id="progress-label">Angka 1 dari 10</span>
+          <button id="btn-toggle-word" class="mini-pill" type="button" title="Tampilkan / Sembunyikan Ejaan">
+            👁️ <span id="label-toggle-word">Ejaan</span>
+          </button>
+        </div>
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill" style="width: 10%"></div>
+        </div>
+      </div>
+
+      <div class="stage-grid">
+        <!-- Mascot & Feedback Column -->
+        <aside class="mascot-panel">
+          <div id="mascot" class="mascot state-idle" aria-hidden="true">
+            <!-- Cute Friendly Owl Mascot SVG ("Bubu") -->
+            <svg viewBox="0 0 180 180" class="mascot-svg">
+              <!-- Soft shadow -->
+              <ellipse cx="90" cy="164" rx="46" ry="10" fill="rgba(50,70,110,0.12)" />
+              <!-- Sound rings when listening -->
+              <circle class="listen-ring r1" cx="90" cy="92" r="68" fill="none" stroke="#4D96FF" stroke-width="4" />
+              <circle class="listen-ring r2" cx="90" cy="92" r="80" fill="none" stroke="#6BCB77" stroke-width="3" />
+              <!-- Ear tufts -->
+              <path d="M46 52 L34 26 L66 42 Z" fill="#FF9F43" />
+              <path d="M134 52 L146 26 L114 42 Z" fill="#FF9F43" />
+              <!-- Wings -->
+              <ellipse class="wing wing-left" cx="35" cy="108" rx="18" ry="30" transform="rotate(18 35 108)" fill="#FF8C2E" />
+              <ellipse class="wing wing-right" cx="145" cy="108" rx="18" ry="30" transform="rotate(-18 145 108)" fill="#FF8C2E" />
+              <!-- Body -->
+              <ellipse cx="90" cy="100" rx="54" ry="58" fill="#FFAE42" />
+              <!-- Belly -->
+              <ellipse cx="90" cy="118" rx="35" ry="34" fill="#FFF3D6" />
+              <!-- Belly feathers -->
+              <path d="M74 114 Q82 122 90 114 Q98 122 106 114" fill="none" stroke="#FFD08A" stroke-width="4" stroke-linecap="round" />
+              <path d="M79 128 Q90 136 101 128" fill="none" stroke="#FFD08A" stroke-width="4" stroke-linecap="round" />
+              <!-- Eye patches -->
+              <circle cx="68" cy="78" r="21" fill="#FFFFFF" />
+              <circle cx="112" cy="78" r="21" fill="#FFFFFF" />
+              <!-- Normal / listening eyes -->
+              <g class="eyes-open">
+                <circle cx="71" cy="78" r="10" fill="#2B3448" />
+                <circle cx="115" cy="78" r="10" fill="#2B3448" />
+                <circle cx="75" cy="74" r="3.5" fill="#FFFFFF" />
+                <circle cx="119" cy="74" r="3.5" fill="#FFFFFF" />
+              </g>
+              <!-- Happy curved eyes -->
+              <g class="eyes-happy">
+                <path d="M58 80 Q68 68 78 80" fill="none" stroke="#2B3448" stroke-width="5" stroke-linecap="round" />
+                <path d="M102 80 Q112 68 122 80" fill="none" stroke="#2B3448" stroke-width="5" stroke-linecap="round" />
+              </g>
+              <!-- Cheeks -->
+              <ellipse cx="48" cy="95" rx="9" ry="5" fill="#FF7B89" opacity="0.55" />
+              <ellipse cx="132" cy="95" rx="9" ry="5" fill="#FF7B89" opacity="0.55" />
+              <!-- Beak -->
+              <path d="M82 91 L98 91 L90 105 Z" fill="#FF6B35" stroke="#E85D2A" stroke-width="2" stroke-linejoin="round" />
+              <!-- Feet -->
+              <path d="M70 154 L64 162 M74 154 L74 163 M78 154 L83 162" stroke="#E85D2A" stroke-width="4" stroke-linecap="round" />
+              <path d="M102 154 L97 162 M106 154 L106 163 M110 154 L116 162" stroke="#E85D2A" stroke-width="4" stroke-linecap="round" />
+              <!-- Sparkles when happy -->
+              <g class="sparkles">
+                <text x="16" y="45" font-size="20">✨</text>
+                <text x="148" y="48" font-size="20">⭐</text>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Mascot Speech Bubble -->
+          <div id="feedback-bubble" class="feedback-bubble tone-neutral" aria-live="polite">
+            <p id="feedback-text">Ayo ucapkan angka 1!</p>
+            <div id="heard-pill" class="heard-pill hidden">
+              <span id="heard-prefix">Terdengar:</span>
+              <strong id="heard-text">...</strong>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center Giant Number Card -->
+        <section id="number-card" class="number-card accent-0">
+          <div class="card-top-badges">
+            <span id="card-lang-badge" class="lang-chip">🇮🇩 Indonesia</span>
+            <span id="card-mastered-badge" class="mastered-chip hidden">⭐ Sudah Bisa!</span>
+          </div>
+
+          <div class="number-display-wrap">
+            <div id="big-number" class="big-number">1</div>
+            <div id="secondary-number" class="secondary-number hidden">١</div>
+          </div>
+
+          <div id="word-display-wrap" class="word-display-wrap">
+            <div id="number-word" class="number-word">satu</div>
+            <div id="number-translit" class="number-translit hidden"></div>
+          </div>
+
+          <!-- Visual Counting Blocks (1-20 beads, 21-100 tens rods + ones) -->
+          <div class="visual-aid-wrap">
+            <div id="visual-aid" class="visual-aid" aria-label="Alat bantu berhitung"></div>
+            <div id="visual-aid-caption" class="visual-aid-caption"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Giant Kid-Friendly Control Dock -->
+      <section class="action-dock">
+        <button id="btn-prev" class="dock-btn btn-nav" type="button">
+          <span class="btn-icon">◀</span>
+          <span id="label-prev" class="btn-text">Sebelumnya</span>
+        </button>
+
+        <button id="btn-listen" class="dock-btn btn-listen" type="button">
+          <span class="btn-icon">🔊</span>
+          <span id="label-listen" class="btn-text">Dengar Suara</span>
+        </button>
+
+        <button id="btn-mic" class="dock-btn btn-mic" type="button" aria-pressed="false">
+          <span class="mic-pulse" aria-hidden="true"></span>
+          <span id="mic-icon" class="btn-icon">🎤</span>
+          <span id="label-mic" class="btn-text">Tekan &amp; Ucapkan!</span>
+          <div id="mic-bars" class="mic-bars hidden" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </button>
+
+        <button id="btn-next" class="dock-btn btn-nav" type="button">
+          <span id="label-next" class="btn-text">Angka Berikutnya</span>
+          <span class="btn-icon">▶</span>
+        </button>
+      </section>
+
+      <!-- Discreet Type-Simulation Drawer (for no-mic devices / testing) -->
+      <div class="sim-bar-wrap">
+        <button id="btn-toggle-sim" class="sim-toggle-btn" type="button">
+          ⌨️ <span id="label-sim-toggle">Uji Ketik</span>
+        </button>
+        <form id="sim-form" class="sim-form hidden">
+          <input
+            id="sim-input"
+            type="text"
+            autocomplete="off"
+            placeholder="Ketik jawaban suara (contoh: dua puluh lima / 25)"
+          />
+          <button id="sim-submit" type="submit" class="sim-submit-btn">Cek</button>
+        </form>
+      </div>
+    </main>
+
+    <!-- 100-NUMBER EXPLORATION BOARD -->
+    <section id="board-stage" class="board-stage hidden">
+      <div class="board-header-card">
+        <div class="board-selected">
+          <div id="board-preview-num" class="board-preview-num">1</div>
+          <div class="board-preview-info">
+            <div id="board-preview-word" class="board-preview-word">satu</div>
+            <div id="board-preview-sub" class="board-preview-sub"></div>
+            <p id="board-hint" class="board-hint">
+              Ketuk angka untuk mendengar, atau klik "Latih" untuk mengucapkan!
+            </p>
+          </div>
+        </div>
+        <div class="board-preview-actions">
+          <button id="btn-board-speak" class="dock-btn btn-listen compact" type="button">
+            🔊 <span id="label-board-speak">Dengar Suara</span>
+          </button>
+          <button id="btn-board-practice" class="dock-btn btn-mic compact" type="button">
+            🎤 <span id="label-board-practice">Latih Angka Ini</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="number-grid" class="number-grid" role="grid" aria-label="Papan Angka 1 sampai 100"></div>
+    </section>
+  </div>
+
+  <!-- Round Complete Celebration Modal -->
+  <div id="celebrate-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card celebrate-card">
+      <div class="trophy-anim">🏆</div>
+      <h2 id="celebrate-title">Hore! Selesai!</h2>
+      <p id="celebrate-desc">Kamu menjawab 10 dari 10 angka dengan benar!</p>
+      <div id="celebrate-stars" class="celebrate-stars">⭐⭐⭐</div>
+      <button id="btn-play-again" class="dock-btn btn-mic compact" type="button">
+        🎉 <span id="label-play-again">Main Lagi</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Voice & Game Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card settings-card">
+      <div class="modal-head">
+        <h2 id="settings-title">Pengaturan Suara &amp; Game</h2>
+        <button id="btn-close-settings" class="close-btn" type="button" aria-label="Tutup">✕</button>
+      </div>
+
+      <div class="settings-body">
+        <label class="setting-row toggle-row">
+          <span id="lbl-set-word">Tampilkan Ejaan</span>
+          <input id="opt-show-word" type="checkbox" checked />
+        </label>
+
+        <label class="setting-row toggle-row">
+          <span id="lbl-set-auto">Suara Otomatis</span>
+          <input id="opt-auto-speak" type="checkbox" checked />
+        </label>
+
+        <label class="setting-row toggle-row">
+          <span id="lbl-set-sfx">Efek Suara</span>
+          <input id="opt-sfx" type="checkbox" checked />
+        </label>
+
+        <div class="setting-row col">
+          <div class="row-between">
+            <span id="lbl-set-rate">Kecepatan Suara</span>
+            <strong id="val-rate">0.88x</strong>
+          </div>
+          <input id="opt-rate" type="range" min="0.65" max="1.15" step="0.05" value="0.88" />
+        </div>
+
+        <div class="setting-row col">
+          <label for="opt-voice" id="lbl-set-voice">Pilih Suara (TTS)</label>
+          <div class="voice-pick-row">
+            <select id="opt-voice"></select>
+            <button id="btn-test-voice" class="mini-pill strong" type="button">🔊 Tes</button>
+          </div>
+          <small id="voice-note" class="voice-note"></small>
+        </div>
+
+        <div class="settings-footer">
+          <button id="btn-reset-progress" class="danger-link" type="button">
+            🗑️ Reset Progres Bahasa Ini
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
