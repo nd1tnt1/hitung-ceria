@@ -1,6 +1,7 @@
 /**
  * Main Game Controller — Hitung Ceria 1-100
- * Connects multilingual 1-100 data, Web Speech TTS/STT, sound FX, visual aids, and progress.
+ * Connects multilingual 1-100 data, AI Neural Voices, Voice Characters,
+ * Custom Parent/Teacher Voice Recorder, Web Speech TTS/STT, sound FX, and visual aids.
  */
 
 import {
@@ -9,7 +10,7 @@ import {
   evaluateSpokenAnswer,
   toArabicIndic,
 } from './numbers-data.js';
-import { SpeechEngine } from './speech-engine.js';
+import { SpeechEngine, VOICE_CHARACTERS } from './speech-engine.js';
 import { SoundFX } from './sound-fx.js';
 import { ConfettiCanvas } from './confetti.js';
 
@@ -31,6 +32,8 @@ class CountingGame {
       randomIndex: 0,
       randomCorrect: 0,
       boardSelected: 1,
+      studioNumber: 1,
+      recordedNumbers: [],
       stars: 0,
       streak: 0,
       mastered: { id: [], en: [], ar: [], jv: [] },
@@ -39,23 +42,30 @@ class CountingGame {
         autoSpeak: true,
         sfx: true,
         rate: 0.88,
+        character: 'normal',
+        preferCustomRecording: true,
         voices: { id: '', en: '', ar: '', jv: '' },
       },
       autoAdvanceTimer: null,
+      recTimer: null,
+      recStartedAt: 0,
     };
 
     this._loadState();
     this._cacheDOM();
     this._bindEvents();
 
-    this.speech.onVoicesReady(() => this._populateVoiceSelect());
+    this.speech.onVoicesReady(() => this._populateVoiceSelectors());
     this.speech.setRate(this.state.settings.rate);
-    Object.entries(this.state.settings.voices).forEach(([l, uri]) => {
-      this.speech.setCustomVoice(l, uri);
+    this.speech.setCharacter(this.state.settings.character);
+    this.speech.setPreferCustomRecording(this.state.settings.preferCustomRecording);
+    Object.entries(this.state.settings.voices).forEach(([l, sel]) => {
+      this.speech.setCustomVoice(l, sel);
     });
     this.sfx.enabled = this.state.settings.sfx;
 
     this._renderAll();
+    this._refreshRecordedNumbers();
   }
 
   _loadState() {
@@ -115,6 +125,13 @@ class CountingGame {
       statStars: $('stat-stars'),
       statStreak: $('stat-streak'),
       statMastered: $('stat-mastered'),
+      btnStudio: $('btn-studio'),
+      labelRecordBtn: $('label-record-btn'),
+
+      labelVoiceBar: $('label-voice-bar'),
+      quickVoiceSelect: $('quick-voice-select'),
+      labelCharBar: $('label-char-bar'),
+      charPills: $('char-pills'),
 
       playStage: $('play-stage'),
       boardStage: $('board-stage'),
@@ -182,17 +199,42 @@ class CountingGame {
       lblSetWord: $('lbl-set-word'),
       lblSetAuto: $('lbl-set-auto'),
       lblSetSfx: $('lbl-set-sfx'),
+      lblSetChar: $('lbl-set-char'),
       lblSetRate: $('lbl-set-rate'),
       lblSetVoice: $('lbl-set-voice'),
       optShowWord: $('opt-show-word'),
       optAutoSpeak: $('opt-auto-speak'),
       optSfx: $('opt-sfx'),
+      optCharacter: $('opt-character'),
       optRate: $('opt-rate'),
       valRate: $('val-rate'),
       optVoice: $('opt-voice'),
       btnTestVoice: $('btn-test-voice'),
       voiceNote: $('voice-note'),
       btnResetProgress: $('btn-reset-progress'),
+
+      // Recorder Studio Modal
+      recorderModal: $('recorder-modal'),
+      btnCloseStudio: $('btn-close-studio'),
+      studioTitle: $('studio-title'),
+      studioSubtitle: $('studio-subtitle'),
+      studioLangChip: $('studio-lang-chip'),
+      studioCountChip: $('studio-count-chip'),
+      lblPreferCustom: $('lbl-prefer-custom'),
+      optPreferCustom: $('opt-prefer-custom'),
+      btnRecPrev: $('btn-rec-prev'),
+      btnRecNext: $('btn-rec-next'),
+      recTargetNum: $('rec-target-num'),
+      recTargetWord: $('rec-target-word'),
+      recStatus: $('rec-status'),
+      btnRecToggle: $('btn-rec-toggle'),
+      recBtnIcon: $('rec-btn-icon'),
+      recBtnLabel: $('rec-btn-label'),
+      btnRecPlay: $('btn-rec-play'),
+      recPlayLabel: $('rec-play-label'),
+      btnRecDelete: $('btn-rec-delete'),
+      recDelLabel: $('rec-del-label'),
+      recGrid: $('rec-grid'),
     };
   }
 
@@ -219,6 +261,11 @@ class CountingGame {
         this.sfx.playClick();
         this.setRange(Number(pill.dataset.min), Number(pill.dataset.max));
       });
+    });
+
+    // Quick Voice dropdown
+    this.el.quickVoiceSelect.addEventListener('change', (e) => {
+      this._setSelectedVoice(e.target.value, true);
     });
 
     // Card click speaks the number
@@ -263,7 +310,6 @@ class CountingGame {
     this.el.btnBoardPractice.addEventListener('click', () => {
       this.sfx.playClick();
       const target = this.state.boardSelected;
-      // Ensure range contains target
       if (target > this.state.rangeMax) {
         if (target <= 20) this.state.rangeMax = 20;
         else if (target <= 50) this.state.rangeMax = 50;
@@ -291,7 +337,7 @@ class CountingGame {
     // Settings modal
     this.el.btnSettings.addEventListener('click', () => {
       this.sfx.playClick();
-      this._populateVoiceSelect();
+      this._populateVoiceSelectors();
       this.el.settingsModal.classList.remove('hidden');
     });
     this.el.btnCloseSettings.addEventListener('click', () => {
@@ -315,6 +361,9 @@ class CountingGame {
       this.sfx.enabled = e.target.checked;
       this._saveState();
     });
+    this.el.optCharacter.addEventListener('change', (e) => {
+      this._setCharacter(e.target.value, true);
+    });
     this.el.optRate.addEventListener('input', (e) => {
       const r = Number(e.target.value);
       this.state.settings.rate = r;
@@ -323,10 +372,7 @@ class CountingGame {
       this._saveState();
     });
     this.el.optVoice.addEventListener('change', (e) => {
-      const uri = e.target.value;
-      this.state.settings.voices[this.state.lang] = uri;
-      this.speech.setCustomVoice(this.state.lang, uri);
-      this._saveState();
+      this._setSelectedVoice(e.target.value, false);
     });
     this.el.btnTestVoice.addEventListener('click', () => {
       const sampleNum = this.state.mode === 'board' ? this.state.boardSelected : this.state.currentNumber;
@@ -340,13 +386,68 @@ class CountingGame {
       this.el.settingsModal.classList.add('hidden');
     });
 
-    // Keyboard shortcut: Space to listen/mic, Arrows to navigate (when not typing)
+    // Custom Voice Recorder Studio modal
+    this.el.btnStudio.addEventListener('click', () => {
+      this.sfx.playClick();
+      this.openRecorderStudio();
+    });
+    this.el.btnCloseStudio.addEventListener('click', () => this.closeRecorderStudio());
+    this.el.recorderModal.addEventListener('click', (e) => {
+      if (e.target === this.el.recorderModal) this.closeRecorderStudio();
+    });
+    this.el.optPreferCustom.addEventListener('change', (e) => {
+      this.state.settings.preferCustomRecording = e.target.checked;
+      this.speech.setPreferCustomRecording(e.target.checked);
+      this._saveState();
+    });
+    this.el.btnRecPrev.addEventListener('click', () => {
+      if (this.state.studioNumber > 1) {
+        this.state.studioNumber -= 1;
+        this._renderStudioTarget();
+      }
+    });
+    this.el.btnRecNext.addEventListener('click', () => {
+      if (this.state.studioNumber < 100) {
+        this.state.studioNumber += 1;
+        this._renderStudioTarget();
+      }
+    });
+    this.el.btnRecToggle.addEventListener('click', () => this._toggleCustomRecording());
+    this.el.btnRecPlay.addEventListener('click', () => this._playCustomRecording());
+    this.el.btnRecDelete.addEventListener('click', () => this._deleteCustomRecording());
+
+    // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (!this.el.recorderModal.classList.contains('hidden')) return;
       if (this.state.mode === 'board') return;
       if (e.code === 'ArrowRight') this.nextNumber();
       else if (e.code === 'ArrowLeft') this.prevNumber();
     });
+  }
+
+  _setSelectedVoice(value, speakPreview = false) {
+    this.state.settings.voices[this.state.lang] = value || '';
+    this.speech.setCustomVoice(this.state.lang, value || '');
+    this.el.quickVoiceSelect.value = value || '';
+    this.el.optVoice.value = value || '';
+    this._saveState();
+    if (speakPreview) {
+      const sampleNum = this.state.mode === 'board' ? this.state.boardSelected : this.state.currentNumber;
+      this.speakNumber(sampleNum);
+    }
+  }
+
+  _setCharacter(charId, speakPreview = false) {
+    if (!VOICE_CHARACTERS[charId]) return;
+    this.state.settings.character = charId;
+    this.speech.setCharacter(charId);
+    this._saveState();
+    this._renderCharacterControls();
+    if (speakPreview) {
+      const sampleNum = this.state.mode === 'board' ? this.state.boardSelected : this.state.currentNumber;
+      this.speakNumber(sampleNum);
+    }
   }
 
   _clearPendingTimers() {
@@ -368,7 +469,8 @@ class CountingGame {
     this.state.lang = lang;
     this._saveState();
     this._renderAll();
-    this._populateVoiceSelect();
+    this._populateVoiceSelectors();
+    this._refreshRecordedNumbers();
 
     if (this.state.mode === 'board') {
       this.speakNumber(this.state.boardSelected);
@@ -418,7 +520,6 @@ class CountingGame {
   _startRandomRound() {
     const pool = [];
     for (let n = this.state.rangeMin; n <= this.state.rangeMax; n++) pool.push(n);
-    // Fisher-Yates shuffle
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -484,17 +585,14 @@ class CountingGame {
     this._setFeedback(ui.promptSay(entry.word, num), 'neutral');
     this.el.heardPill.classList.add('hidden');
 
-    if (this.state.settings.autoSpeak) {
-      // Speak just the number clearly if spelling is shown; or gentle prompt if hidden
-      if (this.state.settings.showWord) {
-        this.speakNumber(num);
-      }
+    if (this.state.settings.autoSpeak && this.state.settings.showWord) {
+      this.speakNumber(num);
     }
   }
 
   speakNumber(num) {
     const entry = NUMBER_DATA[num][this.state.lang];
-    this.speech.speak(entry.tts, this.state.lang);
+    return this.speech.speakNumber(num, entry.tts, this.state.lang);
   }
 
   speakCurrentNumber() {
@@ -538,8 +636,6 @@ class CountingGame {
         } else if (err === 'not-allowed' || err === 'service-not-allowed') {
           this._setFeedback(ui.micDenied, 'wrong');
           this.el.simForm.classList.remove('hidden');
-        } else if (err === 'no-speech') {
-          this._setFeedback(ui.noSpeechDetected, 'wrong');
         } else {
           this._setFeedback(ui.noSpeechDetected, 'wrong');
         }
@@ -565,7 +661,7 @@ class CountingGame {
     }
   }
 
-  _handleSpokenTranscripts(alternatives) {
+  async _handleSpokenTranscripts(alternatives) {
     const target = this.state.currentNumber;
     const lang = this.state.lang;
     const ui = this.langCfg.ui;
@@ -581,7 +677,6 @@ class CountingGame {
     this.el.heardPill.classList.remove('hidden');
 
     if (result.isCorrect) {
-      // SUCCESS!
       this.sfx.playCorrect();
       this.confetti.burst(60);
       this._setMascotState('happy');
@@ -601,17 +696,18 @@ class CountingGame {
       this._renderStats();
       this._renderNumberCard();
 
-      const praise = ui.correctPhrases[Math.floor(Math.random() * ui.correctPhrases.length)];
+      const praiseIdx = Math.floor(Math.random() * Math.min(3, ui.correctPhrases.length));
+      const praise = ui.correctPhrases[praiseIdx];
       this._setFeedback(`🎉 ${praise}`, 'correct');
 
-      this.speech.speak(`${entry.tts}. ${praise}`, lang).then(() => {
-        // Gentle auto-advance after praising
-        this.state.autoAdvanceTimer = setTimeout(() => {
-          this.nextNumber({ fromCorrect: true });
-        }, 700);
-      });
+      // Speak the number + Neural praise cleanly
+      await this.speech.speakNumber(target, entry.tts, lang);
+      await this.speech.speakClipOrText(`p${praiseIdx}`, praise, lang);
+
+      this.state.autoAdvanceTimer = setTimeout(() => {
+        this.nextNumber({ fromCorrect: true });
+      }, 650);
     } else {
-      // TRY AGAIN (gentle & encouraging!)
       this.sfx.playWrong();
       this._setMascotState('oops');
       this._pulseCard('pop-wrong');
@@ -661,9 +757,181 @@ class CountingGame {
     }
 
     this.el.celebrateModal.classList.remove('hidden');
-    this.speech.speak(ui.roundCompleteSpeak, this.state.lang);
+    this.speech.speakClipOrText('done', ui.roundCompleteSpeak, this.state.lang);
   }
 
+  // ---------- CUSTOM PARENT / TEACHER VOICE RECORDER STUDIO ----------
+  async _refreshRecordedNumbers() {
+    this.state.recordedNumbers = await this.speech.recorder.listRecordedNumbers(this.state.lang);
+    this._renderStudioMeta();
+    if (!this.el.recorderModal.classList.contains('hidden')) {
+      this._renderStudioGrid();
+      this._renderStudioTarget();
+    }
+  }
+
+  async openRecorderStudio() {
+    this.speech.stopListening();
+    this.speech.stopSpeaking();
+    this.state.studioNumber =
+      this.state.mode === 'board' ? this.state.boardSelected : this.state.currentNumber;
+    await this._refreshRecordedNumbers();
+    this._renderStudioUI();
+    this.el.recorderModal.classList.remove('hidden');
+  }
+
+  async closeRecorderStudio() {
+    if (this.speech.recorder.isRecording) {
+      await this.speech.recorder.cancelRecording();
+      this._stopRecTimer();
+    }
+    this.el.recorderModal.classList.add('hidden');
+  }
+
+  _renderStudioUI() {
+    const ui = this.langCfg.ui;
+    this.el.studioTitle.textContent = `🎙️ ${ui.studioTitle}`;
+    this.el.studioSubtitle.textContent = ui.studioSubtitle;
+    this.el.studioLangChip.textContent = this.langCfg.name;
+    this.el.lblPreferCustom.textContent = ui.preferCustomLabel;
+    this.el.optPreferCustom.checked = this.state.settings.preferCustomRecording;
+    this.el.recPlayLabel.textContent = ui.playRecording;
+    this.el.recDelLabel.textContent = ui.deleteRecording;
+    this._renderStudioMeta();
+    this._renderStudioTarget();
+    this._renderStudioGrid();
+  }
+
+  _renderStudioMeta() {
+    const ui = this.langCfg.ui;
+    if (this.el.studioCountChip) {
+      this.el.studioCountChip.textContent = `🎙️ ${ui.recordedCount(this.state.recordedNumbers.length)}`;
+    }
+  }
+
+  _renderStudioTarget() {
+    const n = this.state.studioNumber;
+    const data = NUMBER_DATA[n];
+    const entry = data[this.state.lang];
+    const ui = this.langCfg.ui;
+    const hasRec = this.state.recordedNumbers.includes(n);
+
+    this.el.recTargetNum.textContent = this.state.lang === 'ar' ? data.arabicIndic : String(n);
+    this.el.recTargetWord.textContent = entry.translit
+      ? `${entry.word} (${entry.translit})`
+      : entry.word;
+
+    this.el.btnRecPrev.disabled = n <= 1;
+    this.el.btnRecNext.disabled = n >= 100;
+    this.el.btnRecPlay.disabled = !hasRec;
+    this.el.btnRecDelete.disabled = !hasRec;
+
+    if (!this.speech.recorder.isRecording) {
+      this.el.recBtnIcon.textContent = '🔴';
+      this.el.recBtnLabel.textContent = ui.startRecord;
+      this.el.btnRecToggle.classList.remove('listening');
+      this.el.recStatus.className = hasRec ? 'rec-status saved' : 'rec-status';
+      this.el.recStatus.textContent = hasRec ? ui.recordingStatusSaved : ui.recordingStatusReady;
+    }
+
+    this.el.recGrid.querySelectorAll('.rec-tile').forEach((tile) => {
+      tile.classList.toggle('selected', Number(tile.dataset.num) === n);
+    });
+  }
+
+  _renderStudioGrid() {
+    const recordedSet = new Set(this.state.recordedNumbers);
+    this.el.recGrid.innerHTML = '';
+    for (let n = 1; n <= 100; n++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.num = String(n);
+      btn.className = 'rec-tile';
+      if (recordedSet.has(n)) btn.classList.add('recorded');
+      if (n === this.state.studioNumber) btn.classList.add('selected');
+      btn.textContent = this.state.lang === 'ar' ? toArabicIndic(n) : String(n);
+      btn.addEventListener('click', () => {
+        this.state.studioNumber = n;
+        this._renderStudioTarget();
+      });
+      this.el.recGrid.appendChild(btn);
+    }
+  }
+
+  _stopRecTimer() {
+    if (this.state.recTimer) {
+      clearInterval(this.state.recTimer);
+      this.state.recTimer = null;
+    }
+  }
+
+  async _toggleCustomRecording() {
+    const ui = this.langCfg.ui;
+    const rec = this.speech.recorder;
+
+    if (!rec.isSupported()) {
+      this.el.recStatus.className = 'rec-status';
+      this.el.recStatus.textContent = ui.recordingUnsupported;
+      return;
+    }
+
+    if (rec.isRecording) {
+      this._stopRecTimer();
+      try {
+        const result = await rec.stopRecording();
+        if (result?.blob) {
+          await rec.saveRecording(this.state.lang, this.state.studioNumber, result.blob);
+          this.sfx.playCorrect();
+          await this._refreshRecordedNumbers();
+          this._renderStudioTarget();
+        }
+      } catch {
+        this.el.recStatus.textContent = ui.recordingStatusReady;
+      }
+      return;
+    }
+
+    try {
+      this.speech.stopSpeaking();
+      await rec.startRecording();
+      this.state.recStartedAt = Date.now();
+      this.el.btnRecToggle.classList.add('listening');
+      this.el.recBtnIcon.textContent = '⏹️';
+      this.el.recBtnLabel.textContent = ui.stopRecord;
+      this.el.recStatus.className = 'rec-status recording';
+      this.el.recStatus.textContent = `${ui.recordingStatusActive} (00:00)`;
+
+      this.state.recTimer = setInterval(() => {
+        const sec = Math.floor((Date.now() - this.state.recStartedAt) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        this.el.recStatus.textContent = `${ui.recordingStatusActive} (${mm}:${ss})`;
+        if (sec >= 8) {
+          // Auto-stop after 8s so clips stay clean
+          this._toggleCustomRecording();
+        }
+      }, 300);
+    } catch {
+      this.el.recStatus.className = 'rec-status';
+      this.el.recStatus.textContent = ui.recordingDenied;
+    }
+  }
+
+  async _playCustomRecording() {
+    const blob = await this.speech.recorder.getRecording(this.state.lang, this.state.studioNumber);
+    if (blob) {
+      await this.speech.neural.playBlob(blob, { character: this.state.settings.character });
+    }
+  }
+
+  async _deleteCustomRecording() {
+    await this.speech.recorder.deleteRecording(this.state.lang, this.state.studioNumber);
+    this.sfx.playClick();
+    await this._refreshRecordedNumbers();
+    this._renderStudioTarget();
+  }
+
+  // ---------- UI RENDERING ----------
   _setMascotState(state) {
     this.el.mascot.className = `mascot state-${state}`;
   }
@@ -688,6 +956,36 @@ class CountingGame {
     this.el.micBars.classList.toggle('hidden', !listening);
   }
 
+  _renderCharacterControls() {
+    const lang = this.state.lang;
+    const active = this.state.settings.character;
+
+    // Quick character pill bar
+    this.el.charPills.innerHTML = '';
+    for (const ch of Object.values(VOICE_CHARACTERS)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `char-pill${ch.id === active ? ' active' : ''}`;
+      btn.dataset.char = ch.id;
+      btn.textContent = `${ch.icon} ${ch.labels[lang] || ch.labels.id}`;
+      btn.addEventListener('click', () => {
+        this.sfx.playClick();
+        this._setCharacter(ch.id, true);
+      });
+      this.el.charPills.appendChild(btn);
+    }
+
+    // Settings character dropdown
+    this.el.optCharacter.innerHTML = '';
+    for (const ch of Object.values(VOICE_CHARACTERS)) {
+      const opt = document.createElement('option');
+      opt.value = ch.id;
+      opt.textContent = `${ch.icon} ${ch.labels[lang] || ch.labels.id}`;
+      this.el.optCharacter.appendChild(opt);
+    }
+    this.el.optCharacter.value = active;
+  }
+
   _renderAll() {
     const cfg = this.langCfg;
     const ui = cfg.ui;
@@ -696,16 +994,17 @@ class CountingGame {
     document.documentElement.dir = cfg.dir;
     document.body.classList.toggle('lang-ar', cfg.code === 'ar');
 
-    // Header text
     this.el.appTitle.textContent = ui.appTitle;
     this.el.appSubtitle.textContent = ui.subtitle;
+    this.el.labelRecordBtn.textContent = ui.recordBtn;
 
-    // Active language button
+    this.el.labelVoiceBar.textContent = `🗣️ ${ui.voiceLabel}`;
+    this.el.labelCharBar.textContent = `🎭 ${ui.characterLabel}`;
+
     this.el.langBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.lang === this.state.lang);
     });
 
-    // Mode tabs
     this.el.tabSequential.textContent = ui.modes.sequential;
     this.el.tabRandom.textContent = ui.modes.random;
     this.el.tabBoard.textContent = ui.modes.board;
@@ -715,7 +1014,6 @@ class CountingGame {
       t.setAttribute('aria-selected', String(active));
     });
 
-    // Range bar
     this.el.rangeLabel.textContent = ui.rangeLabel;
     this.el.rangeBar.classList.toggle('hidden', this.state.mode === 'board');
     this.el.rangePills.forEach((p) => {
@@ -725,7 +1023,6 @@ class CountingGame {
       p.classList.toggle('active', active);
     });
 
-    // Buttons & labels
     this.el.labelPrev.textContent = ui.prevNumber;
     this.el.labelNext.textContent =
       this.state.mode === 'random' ? ui.skipNumber : ui.nextNumber;
@@ -738,11 +1035,11 @@ class CountingGame {
     this.el.simSubmit.textContent = ui.simulateBtn;
     this.el.labelPlayAgain.textContent = ui.playAgain;
 
-    // Settings labels
     this.el.settingsTitle.textContent = ui.settingsTitle;
     this.el.lblSetWord.textContent = ui.showWord;
     this.el.lblSetAuto.textContent = ui.autoSpeak;
     this.el.lblSetSfx.textContent = ui.soundFx;
+    this.el.lblSetChar.textContent = ui.characterLabel.replace(/:$/, '');
     this.el.lblSetRate.textContent = ui.speechRate;
     this.el.lblSetVoice.textContent = ui.voiceSelect;
     this.el.btnTestVoice.textContent = `🔊 ${ui.testVoice}`;
@@ -753,9 +1050,9 @@ class CountingGame {
     this.el.optRate.value = String(this.state.settings.rate);
     this.el.valRate.textContent = `${this.state.settings.rate.toFixed(2)}x`;
 
+    this._renderCharacterControls();
     this._renderStats();
 
-    // Toggle main stage vs 100-board
     const isBoard = this.state.mode === 'board';
     this.el.playStage.classList.toggle('hidden', isBoard);
     this.el.boardStage.classList.toggle('hidden', !isBoard);
@@ -778,7 +1075,6 @@ class CountingGame {
     const num = this.state.currentNumber;
     const ui = this.langCfg.ui;
 
-    // Progress bar
     let pct = 10;
     let label = '';
     if (this.state.mode === 'sequential') {
@@ -807,7 +1103,6 @@ class CountingGame {
 
     this._renderNumberCard();
 
-    // Update initial neutral prompt if not currently listening
     if (!this.speech.isListening) {
       const entry = NUMBER_DATA[num][this.state.lang];
       this._setFeedback(ui.promptSay(entry.word, num), 'neutral');
@@ -820,7 +1115,6 @@ class CountingGame {
     const data = NUMBER_DATA[num];
     const entry = data[this.state.lang];
 
-    // Accent color by tens group (1-10 -> 0, 11-20 -> 1, ..., 91-100 -> 9)
     const accentIdx = Math.min(9, Math.floor((num - 1) / 10));
     this.el.numberCard.className = `number-card accent-${accentIdx}`;
 
@@ -837,7 +1131,6 @@ class CountingGame {
         ? '⭐ Wis Bisa!'
         : '⭐ Sudah Bisa!';
 
-    // Display numeral (Arabic shows Arabic-Indic primary + Western secondary)
     if (this.state.lang === 'ar') {
       this.el.bigNumber.textContent = data.arabicIndic;
       this.el.secondaryNumber.textContent = String(num);
@@ -847,7 +1140,6 @@ class CountingGame {
       this.el.secondaryNumber.classList.add('hidden');
     }
 
-    // Spelling word + transliteration
     if (this.state.settings.showWord) {
       this.el.numberWord.textContent = entry.word;
       this.el.numberWord.classList.remove('word-masked');
@@ -873,7 +1165,6 @@ class CountingGame {
     container.innerHTML = '';
 
     if (num <= 20) {
-      // Interactive individual counting beads!
       for (let i = 1; i <= num; i++) {
         const bead = document.createElement('button');
         bead.type = 'button';
@@ -888,7 +1179,6 @@ class CountingGame {
       }
       caption.textContent = '';
     } else {
-      // Montessori Tens Rods + Ones Cubes (pure number representation, no math equations!)
       const tens = Math.floor(num / 10);
       const ones = num % 10;
 
@@ -986,40 +1276,88 @@ class CountingGame {
       : '';
   }
 
-  _populateVoiceSelect() {
-    const select = this.el.optVoice;
-    if (!select) return;
+  _populateVoiceSelectors() {
+    const selects = [this.el.quickVoiceSelect, this.el.optVoice].filter(Boolean);
+    if (selects.length === 0) return;
+
     const lang = this.state.lang;
-    const matched = this.speech.getVoicesForLanguage(lang);
-    const allVoices = this.speech.voices;
-
     const ui = this.langCfg.ui;
-    select.innerHTML = '';
-    const autoOpt = document.createElement('option');
-    autoOpt.value = '';
-    autoOpt.textContent =
-      matched.length > 0
-        ? `✨ ${ui.autoVoiceLabel} (${matched[0].name})`
-        : `✨ ${ui.autoVoiceLabel} (${ui.defaultBrowserVoice})`;
-    select.appendChild(autoOpt);
+    const neuralVoices = this.speech.getNeuralVoicesForLanguage(lang);
+    const matchedBrowser = this.speech.getVoicesForLanguage(lang);
+    const otherBrowser = this.speech.getOtherBrowserVoices(lang);
+    const currentVal = this.state.settings.voices[lang] || '';
 
-    const listToShow = matched.length > 0 ? matched : allVoices.slice(0, 20);
-    for (const v of listToShow) {
-      const opt = document.createElement('option');
-      opt.value = v.voiceURI;
-      opt.textContent = `${v.name} (${v.lang})`;
-      select.appendChild(opt);
+    for (const select of selects) {
+      select.innerHTML = '';
+
+      // Auto option (prefers Neural HD)
+      const autoOpt = document.createElement('option');
+      autoOpt.value = '';
+      autoOpt.textContent =
+        neuralVoices.length > 0
+          ? `✨ ${ui.autoVoiceLabel} (${neuralVoices[0].label})`
+          : matchedBrowser.length > 0
+          ? `✨ ${ui.autoVoiceLabel} (${matchedBrowser[0].name})`
+          : `✨ ${ui.autoVoiceLabel} (${ui.defaultBrowserVoice})`;
+      select.appendChild(autoOpt);
+
+      // Group 1: Built-in HD AI Neural Voices
+      if (neuralVoices.length > 0) {
+        const grp = document.createElement('optgroup');
+        grp.label = ui.groupNeural;
+        for (const nv of neuralVoices) {
+          const opt = document.createElement('option');
+          opt.value = `neural:${nv.id}`;
+          opt.textContent = nv.label;
+          grp.appendChild(opt);
+        }
+        select.appendChild(grp);
+      }
+
+      // Group 2: Custom Parent/Teacher Recording
+      const customGrp = document.createElement('optgroup');
+      customGrp.label = ui.groupCustom;
+      const customOpt = document.createElement('option');
+      customOpt.value = 'custom';
+      customOpt.textContent = ui.customVoiceOption;
+      customGrp.appendChild(customOpt);
+      select.appendChild(customGrp);
+
+      // Group 3: Browser Voices matching language
+      if (matchedBrowser.length > 0) {
+        const grp = document.createElement('optgroup');
+        grp.label = ui.groupBrowserLang;
+        for (const v of matchedBrowser) {
+          const opt = document.createElement('option');
+          opt.value = `tts:${v.voiceURI}`;
+          opt.textContent = `${v.name} (${v.lang})`;
+          grp.appendChild(opt);
+        }
+        select.appendChild(grp);
+      }
+
+      // Group 4: ALL other browser/OS voices
+      if (otherBrowser.length > 0) {
+        const grp = document.createElement('optgroup');
+        grp.label = ui.groupBrowserOther;
+        for (const v of otherBrowser) {
+          const opt = document.createElement('option');
+          opt.value = `tts:${v.voiceURI}`;
+          opt.textContent = `${v.name} (${v.lang})`;
+          grp.appendChild(opt);
+        }
+        select.appendChild(grp);
+      }
+
+      select.value = currentVal;
     }
 
-    select.value = this.state.settings.voices[lang] || '';
-
-    if (lang === 'jv') {
-      this.el.voiceNote.textContent =
-        'Info Banyumasan: Suara Indonesia (id-ID) direkomendasikan karena melafalkan huruf "a" secara jelas khas Ngapak (lima, sanga, selawe, sewidak).';
-    } else if (matched.length === 0) {
+    if (neuralVoices.length > 0) {
+      this.el.voiceNote.textContent = ui.voiceNoteNeural(neuralVoices.length);
+    } else if (matchedBrowser.length === 0) {
       this.el.voiceNote.textContent = ui.noLocalVoiceNote;
     } else {
-      this.el.voiceNote.textContent = ui.voicesAvailable(matched.length);
+      this.el.voiceNote.textContent = ui.voicesAvailable(matchedBrowser.length);
     }
   }
 }

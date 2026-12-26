@@ -1,16 +1,31 @@
 /**
- * Web Speech API Engine (TTS + STT) & Mic Volume Visualizer
+ * Unified Speech & Audio Engine (AI Neural Sprites + Custom Recordings + Web Speech TTS/STT)
  * Supports Bahasa Indonesia, English, Arabic, and Jawa Banyumasan (Ngapak)
  */
 
 import { LANGUAGES } from './numbers-data.js';
+import { NeuralAudioPlayer, VOICE_CHARACTERS } from './neural-audio.js';
+import { VoiceRecorder } from './voice-recorder.js';
+
+export { VOICE_CHARACTERS };
 
 export class SpeechEngine {
   constructor() {
+    this.neural = new NeuralAudioPlayer();
+    this.recorder = new VoiceRecorder();
+
     this.voices = [];
-    this.customVoiceURIs = { id: '', en: '', ar: '', jv: '' };
-    this.rate = 0.88; // Slightly slower & clearer for kids
-    this.pitch = 1.05; // Warm, friendly tone
+    // Voice preference per language:
+    // '' = auto (prefers AI Neural if available, else best browser voice)
+    // 'neural:<id>' = specific AI Neural voice sprite
+    // 'custom' = parent/teacher recorded voice (falls back to default neural / browser)
+    // 'tts:<voiceURI>' = specific browser speechSynthesis voice
+    this.selectedVoiceId = { id: '', en: '', ar: '', jv: '' };
+    this.character = 'normal';
+    this.preferCustomRecording = true;
+
+    this.rate = 0.88;
+    this.pitch = 1.05;
     this.recognition = null;
     this.isListening = false;
     this.micStream = null;
@@ -24,6 +39,15 @@ export class SpeechEngine {
         this._loadVoices();
       });
     }
+
+    // Load Neural audio manifest lazily
+    this.neural.loadManifest().then(() => {
+      this._notifyVoicesReady();
+    });
+  }
+
+  _notifyVoicesReady() {
+    this._onVoicesReadyCallbacks.forEach((cb) => cb(this.voices));
   }
 
   _loadVoices() {
@@ -31,13 +55,13 @@ export class SpeechEngine {
     const list = window.speechSynthesis.getVoices();
     if (list && list.length > 0) {
       this.voices = list;
-      this._onVoicesReadyCallbacks.forEach((cb) => cb(this.voices));
+      this._notifyVoicesReady();
     }
   }
 
   onVoicesReady(cb) {
     this._onVoicesReadyCallbacks.push(cb);
-    if (this.voices.length > 0) cb(this.voices);
+    if (this.voices.length > 0 || this.neural.manifest) cb(this.voices);
   }
 
   isTTSSupported() {
@@ -51,6 +75,10 @@ export class SpeechEngine {
     );
   }
 
+  getNeuralVoicesForLanguage(langCode) {
+    return this.neural.getVoicesForLanguage(langCode);
+  }
+
   getVoicesForLanguage(langCode) {
     const cfg = LANGUAGES[langCode];
     if (!cfg || this.voices.length === 0) return [];
@@ -58,10 +86,11 @@ export class SpeechEngine {
 
     const matched = this.voices.filter((v) => {
       const vl = (v.lang || '').toLowerCase().replace('_', '-');
-      return prefixes.some((p) => vl === p || vl.startsWith(p.split('-')[0] + '-') || vl === p.split('-')[0]);
+      return prefixes.some(
+        (p) => vl === p || vl.startsWith(p.split('-')[0] + '-') || vl === p.split('-')[0]
+      );
     });
 
-    // Sort by preferred order in cfg.ttsLangs, preferring Google / Microsoft Natural voices
     return matched.sort((a, b) => {
       const score = (v) => {
         const vl = (v.lang || '').toLowerCase().replace('_', '-');
@@ -75,19 +104,34 @@ export class SpeechEngine {
     });
   }
 
-  pickBestVoice(langCode) {
+  getOtherBrowserVoices(langCode) {
+    const matchedURIs = new Set(this.getVoicesForLanguage(langCode).map((v) => v.voiceURI));
+    return this.voices.filter((v) => !matchedURIs.has(v.voiceURI));
+  }
+
+  pickBestBrowserVoice(langCode, explicitURI = '') {
     if (this.voices.length === 0) this._loadVoices();
-    const preferredURI = this.customVoiceURIs[langCode];
-    if (preferredURI) {
-      const custom = this.voices.find((v) => v.voiceURI === preferredURI);
+    if (explicitURI) {
+      const custom = this.voices.find((v) => v.voiceURI === explicitURI);
       if (custom) return custom;
     }
     const candidates = this.getVoicesForLanguage(langCode);
     return candidates[0] || null;
   }
 
-  setCustomVoice(langCode, voiceURI) {
-    this.customVoiceURIs[langCode] = voiceURI || '';
+  setCustomVoice(langCode, voiceSelection) {
+    this.selectedVoiceId[langCode] = voiceSelection || '';
+    if (voiceSelection?.startsWith('neural:')) {
+      this.neural.preloadVoice(voiceSelection.slice(7));
+    }
+  }
+
+  setCharacter(charId) {
+    this.character = VOICE_CHARACTERS[charId] ? charId : 'normal';
+  }
+
+  setPreferCustomRecording(flag) {
+    this.preferCustomRecording = Boolean(flag);
   }
 
   setRate(rate) {
@@ -95,14 +139,78 @@ export class SpeechEngine {
   }
 
   stopSpeaking() {
+    this.neural.stop();
     if (this.isTTSSupported()) {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
     }
   }
 
+  _resolveNeuralVoiceId(langCode) {
+    const sel = this.selectedVoiceId[langCode] || '';
+    if (sel.startsWith('tts:')) return null;
+    if (sel.startsWith('neural:')) return sel.slice(7);
+    // Auto or 'custom' fallback -> default AI Neural voice for this language
+    return this.neural.getDefaultVoiceId(langCode);
+  }
+
   /**
-   * Speak text in the selected language.
-   * Returns a Promise that resolves once playback ends (or fails safely).
+   * Speak a number (1..100) using:
+   *  1) Parent/Teacher custom recording (if available & enabled or selected)
+   *  2) AI Neural voice sprite (if selected or auto)
+   *  3) Browser Web Speech TTS fallback
+   */
+  async speakNumber(num, textFallback, langCode) {
+    this.stopSpeaking();
+    const sel = this.selectedVoiceId[langCode] || '';
+
+    // 1. Check custom parent/teacher recording first (if 'custom' selected or preferCustomRecording on)
+    if (sel === 'custom' || (this.preferCustomRecording && !sel.startsWith('tts:'))) {
+      const blob = await this.recorder.getRecording(langCode, num);
+      if (blob) {
+        const played = await this.neural.playBlob(blob, {
+          character: this.character,
+        });
+        if (played) return true;
+      }
+    }
+
+    // 2. Try AI Neural audio sprite
+    await this.neural.loadManifest();
+    const neuralId = this._resolveNeuralVoiceId(langCode);
+    if (neuralId) {
+      const played = await this.neural.playClip(neuralId, String(num), {
+        rate: this.rate,
+        character: this.character,
+      });
+      if (played) return true;
+    }
+
+    // 3. Fallback to browser TTS
+    return this.speak(textFallback, langCode);
+  }
+
+  /**
+   * Speak a praise clip ('p0'..'p2' or 'done') via Neural sprite if available, else browser TTS.
+   */
+  async speakClipOrText(clipKey, textFallback, langCode) {
+    await this.neural.loadManifest();
+    const neuralId = this._resolveNeuralVoiceId(langCode);
+    if (neuralId) {
+      const played = await this.neural.playClip(neuralId, clipKey, {
+        rate: this.rate,
+        character: this.character,
+      });
+      if (played) return true;
+    }
+    return this.speak(textFallback, langCode);
+  }
+
+  /**
+   * Speak arbitrary text via browser SpeechSynthesis (honoring character pitch/rate).
    */
   speak(text, langCode, { rateOverride = null } = {}) {
     return new Promise((resolve) => {
@@ -111,15 +219,18 @@ export class SpeechEngine {
         return;
       }
 
+      this.neural.stop();
       try {
         window.speechSynthesis.cancel();
       } catch {
-        // Ignore cancel errors on some browsers
+        // ignore
       }
 
       const utter = new SpeechSynthesisUtterance(String(text));
       const cfg = LANGUAGES[langCode] || LANGUAGES.id;
-      const voice = this.pickBestVoice(langCode);
+      const sel = this.selectedVoiceId[langCode] || '';
+      const explicitURI = sel.startsWith('tts:') ? sel.slice(4) : (!sel.startsWith('neural:') && sel !== 'custom' ? sel : '');
+      const voice = this.pickBestBrowserVoice(langCode, explicitURI);
 
       if (voice) {
         utter.voice = voice;
@@ -128,8 +239,10 @@ export class SpeechEngine {
         utter.lang = cfg.ttsLangs[0];
       }
 
-      utter.rate = rateOverride ?? this.rate;
-      utter.pitch = this.pitch;
+      const charCfg = VOICE_CHARACTERS[this.character] || VOICE_CHARACTERS.normal;
+      const baseRate = rateOverride ?? this.rate;
+      utter.rate = Math.max(0.55, Math.min(1.5, baseRate * charCfg.ttsRateMul));
+      utter.pitch = Math.max(0.5, Math.min(1.8, charCfg.ttsPitch));
       utter.volume = 1.0;
 
       let settled = false;
@@ -143,7 +256,6 @@ export class SpeechEngine {
       utter.onend = () => done(true);
       utter.onerror = () => done(false);
 
-      // Safety timeout so UI never freezes if speechSynthesis doesn't fire onend
       const safetyTimer = setTimeout(() => done(true), Math.max(3500, text.length * 140));
 
       try {
@@ -181,7 +293,7 @@ export class SpeechEngine {
       };
       this.levelRaf = requestAnimationFrame(tick);
     } catch {
-      // Silently fallback to CSS animation if getUserMedia isn't granted
+      // Silently fallback to CSS animation
     }
   }
 
@@ -204,9 +316,6 @@ export class SpeechEngine {
     }
   }
 
-  /**
-   * Start speech recognition for a single spoken number attempt.
-   */
   startListening(langCode, callbacks = {}) {
     const { onStart, onInterim, onResult, onError, onEnd, onLevel } = callbacks;
 

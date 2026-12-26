@@ -72,6 +72,10 @@
           <span>🏆</span>
           <strong id="stat-mastered">0/100</strong>
         </div>
+        <button id="btn-studio" class="studio-pill-btn" type="button" title="Rekam Suara Sendiri">
+          <span>🎙️</span>
+          <span id="label-record-btn">Rekam Suara</span>
+        </button>
         <button id="btn-settings" class="icon-btn" type="button" aria-label="Pengaturan" title="Pengaturan">
           ⚙️
         </button>
@@ -98,6 +102,18 @@
         <button class="range-pill" data-min="1" data-max="20" type="button">1–20</button>
         <button class="range-pill" data-min="1" data-max="50" type="button">1–50</button>
         <button class="range-pill" data-min="1" data-max="100" type="button">1–100</button>
+      </div>
+    </section>
+
+    <!-- Quick Voice & Character Bar -->
+    <section class="voice-bar" aria-label="Pilihan Suara dan Karakter">
+      <div class="voice-bar-group">
+        <label for="quick-voice-select" id="label-voice-bar" class="voice-bar-label">🗣️ Suara:</label>
+        <select id="quick-voice-select" class="voice-select-pill"></select>
+      </div>
+      <div class="voice-bar-group char-group">
+        <span id="label-char-bar" class="voice-bar-label">🎭 Karakter:</span>
+        <div id="char-pills" class="char-pills" role="group" aria-label="Karakter Suara"></div>
       </div>
     </section>
 
@@ -315,6 +331,11 @@
         </label>
 
         <div class="setting-row col">
+          <label for="opt-character" id="lbl-set-char">Karakter Suara</label>
+          <select id="opt-character" class="full-select"></select>
+        </div>
+
+        <div class="setting-row col">
           <div class="row-between">
             <span id="lbl-set-rate">Kecepatan Suara</span>
             <strong id="val-rate">0.88x</strong>
@@ -337,6 +358,55 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Parent / Teacher Custom Voice Recording Studio Modal -->
+  <div id="recorder-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card studio-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="studio-title">🎙️ Studio Rekam Suara Sendiri</h2>
+          <p id="studio-subtitle" class="studio-sub">Rekam suara Ayah/Ibu/Guru untuk tiap angka!</p>
+        </div>
+        <button id="btn-close-studio" class="close-btn" type="button" aria-label="Tutup">✕</button>
+      </div>
+
+      <div class="studio-meta-row">
+        <span id="studio-lang-chip" class="lang-chip">Indonesia</span>
+        <span id="studio-count-chip" class="mastered-chip">🎙️ 0/100 angka terekam</span>
+      </div>
+
+      <label class="setting-row toggle-row studio-toggle">
+        <span id="lbl-prefer-custom">Utamakan suara rekaman sendiri saat bermain</span>
+        <input id="opt-prefer-custom" type="checkbox" checked />
+      </label>
+
+      <div class="studio-stage">
+        <button id="btn-rec-prev" class="icon-btn" type="button" aria-label="Sebelumnya">◀</button>
+        <div class="studio-target">
+          <div id="rec-target-num" class="studio-target-num">1</div>
+          <div id="rec-target-word" class="studio-target-word">satu</div>
+        </div>
+        <button id="btn-rec-next" class="icon-btn" type="button" aria-label="Berikutnya">▶</button>
+      </div>
+
+      <p id="rec-status" class="rec-status">Tekan tombol merah lalu ucapkan angkanya.</p>
+
+      <div class="studio-controls">
+        <button id="btn-rec-toggle" class="dock-btn btn-mic compact" type="button">
+          <span id="rec-btn-icon">🔴</span>
+          <span id="rec-btn-label">Mulai Rekam</span>
+        </button>
+        <button id="btn-rec-play" class="dock-btn btn-listen compact" type="button" disabled>
+          ▶️ <span id="rec-play-label">Putar Rekaman</span>
+        </button>
+        <button id="btn-rec-delete" class="dock-btn btn-nav compact" type="button" disabled>
+          🗑️ <span id="rec-del-label">Hapus</span>
+        </button>
+      </div>
+
+      <div id="rec-grid" class="rec-grid" aria-label="Pilih angka 1 sampai 100 untuk direkam"></div>
     </div>
   </div>
 

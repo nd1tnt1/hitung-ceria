@@ -7,30 +7,26 @@ Permainan web interaktif untuk membantu anak belajar mengenal dan melafalkan ang
 - 🇸🇦 **Bahasa Arab / العربية** (`ar-SA`, mendukung RTL, angka Arab-Timur `١`–`١٠٠`, serta transliterasi)
 - 🎭 **Bahasa Jawa Banyumasan / Ngapak** (*siji, loro, telu, papat, lima, ..., selawe, seket, sewidak, ..., satus*)
 
+🔗 **Mainkan langsung (GitHub Pages)**: https://nd1tnt1.github.io/hitung-ceria/
+
 ## ✨ Fitur
-- **Cek Suara Mikrofon (`Web Speech API`)**: Anak mengucapkan angka yang muncul, lalu aplikasi otomatis memeriksa benar atau salah dan memberikan pujian/umpan balik lembut.
-- **3 Mode Bermain**:
-  1. **Berhitung Urut** (`1–10`, `1–20`, `1–50`, `1–100`)
-  2. **Tebak Acak** (kuis 10 angka acak dengan hadiah bintang & piala)
-  3. **Papan 100** (eksplorasi 1–100, ketuk untuk mendengar suara & langsung berlatih)
-- **Alat Bantu Visual Montessori**: Manik-manik interaktif (1–20) serta batang puluhan & kubus satuan (21–100).
-- **Efek Suara & Konfeti**: Efek marimba/fanfare menggunakan Web Audio API (tanpa dependensi audio eksternal).
-- **Mode Uji Ketik**: Alternatif mengetik jawaban suara bila perangkat belum memiliki mikrofon.
-- **Pengaturan Suara**: Pilih suara TTS per bahasa, atur kecepatan bicara, dan sembunyikan/tampilkan ejaan.
+- **10 Suara AI Neural HD Bawaan** (berjalan mulus meski perangkat/Windows belum memasang paket suara lokal):
+  - **Indonesia**: Ibu Gadis (AI Neural) & Kak Ardi (AI Neural)
+  - **English**: Ana — Kid Voice (AI Neural), Teacher Jenny (AI Neural), & Guy (AI Neural)
+  - **العربية**: Zariyah (AI Neural) & Hamed (AI Neural)
+  - **Jawa Banyumasan**: Bu Rina Ngapak (AI Neural), Kang Ardi Ngapak (AI Neural), & Mbok Siti Jawa (AI Neural)
+- **5 Karakter Suara Lucu**: *Natural*, *Bubu Lucu*, *Ibu Guru*, *Beruang Ramah*, dan *Robot Lucu* (Web Audio FX), plus akses ke **seluruh suara Browser/OS**.
+- **Studio Rekam Suara Sendiri (`🎙️`)**: Orang tua/guru dapat merekam suara asli langsung dari browser (tersimpan di `IndexedDB`) untuk setiap angka 1–100 — cocok untuk logat Jawa Banyumasan atau suara Ayah/Ibu sendiri!
+- **Cek Suara Mikrofon (`Web Speech API`)**: Anak mengucapkan angka yang muncul, lalu aplikasi memeriksa benar/salah dengan pujian lembut & konfeti.
+- **3 Mode Bermain + Alat Bantu Visual Montessori**: Berhitung Urut, Tebak Acak, Papan 100, manik-manik interaktif (1–20), serta batang puluhan & kubus satuan (21–100).
 
 ## 🚀 Cara Menjalankan Lokal
-Pastikan Node.js terpasang, lalu jalankan:
-
 ```bash
 node server.mjs
 ```
-
-Buka di Google Chrome atau Microsoft Edge:
-`http://127.0.0.1:4173`
+Buka di Google Chrome atau Microsoft Edge: `http://127.0.0.1:4173`
 
 ## 🧪 Pengujian Otomatis
-Jalankan unit test untuk memverifikasi seluruh 100 angka di 4 bahasa beserta pencocokan variasi ucapan:
-
 ```bash
 node --test tests/numbers-data.test.mjs
 ```
